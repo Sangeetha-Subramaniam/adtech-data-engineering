@@ -1,4 +1,4 @@
-# End-to-End AdTech Data Engineering Pipeline
+# AdTech Data Engineering Project
 
 ## 1. Project Overview
 
