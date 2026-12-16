@@ -10,7 +10,7 @@ os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import col
+from pyspark.sql.functions import col, to_date
 from pyspark.sql.types import (
     StructType, StructField, IntegerType, StringType,
     LongType, TimestampType, DecimalType,
@@ -227,47 +227,47 @@ def build_final_results(
     return final_results
 
 
-def write_parquet_outputs(final_results):
-    """Write Silver and Quarantine Parquet outputs.
 
-    Silver event datasets are partitioned by event_date.
-    This local implementation uses Spark -> Pandas -> PyArrow.
-    """
+
+def write_parquet_outputs(final_results):
+    """Write Silver and Quarantine Parquet outputs using Spark."""
+
     for name, results in final_results.items():
         for layer, df in results.items():
             output_layer = "silver" if layer == "valid" else "quarantine"
             output_path = Path("data") / output_layer / name.lower()
 
-            # Clear generated output before rerunning to avoid stale files.
+            # Clear generated output before rerunning.
             if output_path.exists():
                 shutil.rmtree(output_path)
-            output_path.mkdir(parents=True, exist_ok=True)
 
-            pandas_df = df.toPandas()
+            output_path.mkdir(parents=True, exist_ok=True)
 
             if layer == "valid" and name in EVENT_TIMESTAMP_COLUMNS:
                 timestamp_column = EVENT_TIMESTAMP_COLUMNS[name]
-                pandas_df["event_date"] = pandas_df[timestamp_column].dt.date
 
-                arrow_table = pa.Table.from_pandas(
-                    pandas_df, preserve_index=False
+                df = df.withColumn(
+                    "event_date",
+                    to_date(col(timestamp_column))
                 )
-                pq.write_to_dataset(
-                    arrow_table,
-                    root_path=str(output_path),
-                    partition_cols=["event_date"],
-                )
+
+                df.write \
+                    .mode("overwrite") \
+                    .partitionBy("event_date") \
+                    .parquet(str(output_path))
+
                 print(
-                    f"{name} - Silver: {len(pandas_df)} records written "
+                    f"{name} - Silver: {df.count()} records written "
                     "with event_date partitions"
                 )
+
             else:
-                arrow_table = pa.Table.from_pandas(
-                    pandas_df, preserve_index=False
-                )
-                pq.write_table(arrow_table, output_path / "data.parquet")
+                df.write \
+                    .mode("overwrite") \
+                    .parquet(str(output_path))
+
                 print(
-                    f"{name} - {layer}: {len(pandas_df)} records written"
+                    f"{name} - {layer}: {df.count()} records written"
                 )
 
 

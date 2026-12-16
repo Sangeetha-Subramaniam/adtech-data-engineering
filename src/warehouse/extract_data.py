@@ -1,19 +1,26 @@
-import pyarrow.parquet as pq
+
+import pyarrow.dataset as ds
 import pandas as pd
 
 # Project datasets
-ADVERTISERS_PATH = "data/silver/advertisers/data.parquet"
-CAMPAIGNS_PATH = "data/silver/campaigns/data.parquet"
+ADVERTISERS_PATH = "data/silver/advertisers"
+CAMPAIGNS_PATH = "data/silver/campaigns"
 DAILY_PERFORMANCE_PATH = (
-    "data/gold/daily_campaign_performance/data.parquet"
+    "data/gold/daily_campaign_performance"
 )
 
 
-def extract_parquet(file_path):
-    table = pq.read_table(file_path)
+def extract_parquet(folder_path):
+    dataset = ds.dataset(
+        folder_path,
+        format="parquet",
+        partitioning="hive"
+    )
+
+    table = dataset.to_table()
     dataframe = table.to_pandas()
 
-    print(f"\nFile: {file_path}")
+    print(f"\nPath: {folder_path}")
     print(f"Records: {len(dataframe)}")
     print(f"Columns: {list(dataframe.columns)}")
 

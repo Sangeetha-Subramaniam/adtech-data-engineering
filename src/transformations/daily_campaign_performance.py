@@ -1,7 +1,5 @@
-import pyarrow.dataset as ds
+
 import os
-import pyarrow as pa
-import pyarrow.parquet as pq
 
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import (
@@ -9,36 +7,57 @@ from pyspark.sql.functions import (
     countDistinct,
     sum as spark_sum,
     when,
-    round as spark_round
+    round as spark_round,
+    to_date
 )
 
+BUCKET_NAME = (
+    "adtech-data-lake-sangeetha-2026-786232561865-ap-southeast-2-an"
+)
 
 spark = (
     SparkSession.builder
     .appName("AdTech-Daily-Campaign-Performance")
     .master("local[*]")
+    .config(
+        "spark.jars.packages",
+        "org.apache.hadoop:hadoop-aws:3.5.0"
+    )
+    .config(
+        "spark.hadoop.fs.s3a.impl",
+        "org.apache.hadoop.fs.s3a.S3AFileSystem"
+    )
+    .config(
+        "spark.hadoop.fs.s3a.aws.credentials.provider",
+        "org.apache.hadoop.fs.s3a.auth.ProfileAWSCredentialsProvider"
+    )
+    .config(
+        "spark.hadoop.fs.s3a.endpoint.region",
+        "ap-southeast-2"
+    )
     .getOrCreate()
 )
 
+spark.sparkContext.setLogLevel("WARN")
 
-def read_silver_parquet(folder_path):
-    dataset = ds.dataset(
-        folder_path,
-        format="parquet",
-        partitioning="hive"
-    )
-    pandas_df = dataset.to_table().to_pandas()
-    return spark.createDataFrame(pandas_df)
 
-impressions_df = read_silver_parquet("data/silver/impressions")
-clicks_df = read_silver_parquet("data/silver/clicks")
-conversions_df = read_silver_parquet("data/silver/conversions")
+def read_silver_parquet(dataset):
+    path = f"s3a://{BUCKET_NAME}/silver/{dataset}"
+    print(f"Reading Silver dataset: {path}")
+    return spark.read.parquet(path)
+
+
+# Read Silver datasets from S3
+impressions_df = read_silver_parquet("impressions")
+clicks_df = read_silver_parquet("clicks")
+conversions_df = read_silver_parquet("conversions")
+
 
 # Select required columns from impressions
 impressions = impressions_df.select(
     "impression_id",
     "campaign_id",
-    col("event_date").alias("impression_date")
+    to_date(col("event_timestamp")).alias("impression_date")
 )
 
 # Select required columns from clicks
@@ -53,6 +72,7 @@ conversions = conversions_df.select(
     "click_id",
     "revenue"
 )
+
 
 # Join impressions with clicks
 impression_clicks_df = impressions.join(
@@ -70,8 +90,8 @@ joined_df = impression_clicks_df.join(
 
 print("Joined records:", joined_df.count())
 
-joined_df.show(5, truncate=False)
 
+# Aggregate daily campaign performance
 daily_metrics_df = (
     joined_df
     .groupBy("impression_date", "campaign_id")
@@ -81,9 +101,10 @@ daily_metrics_df = (
         countDistinct("conversion_id").alias("total_conversions"),
         spark_sum("revenue").alias("total_revenue")
     )
-    .orderBy("impression_date", "campaign_id")
 )
 
+
+# Calculate CTR and conversion rate
 daily_metrics_df = (
     daily_metrics_df
     .withColumn(
@@ -106,37 +127,28 @@ daily_metrics_df = (
             )
         ).otherwise(0.0)
     )
+    .orderBy("impression_date", "campaign_id")
 )
 
+
+print("\nDaily Campaign Metrics:")
 daily_metrics_df.show(20, truncate=False)
 
-print("Daily Campaign Metrics:")
-daily_metrics_df.show(20, truncate=False)
+total_records = daily_metrics_df.count()
+print("Total Daily Campaign Records:", total_records)
 
-print("Total Daily Campaign Records:", daily_metrics_df.count())
 
-# Write Daily Campaign Performance to Gold Layer
-
+# Write Gold layer locally
 gold_output_path = "data/gold/daily_campaign_performance"
 
 os.makedirs(gold_output_path, exist_ok=True)
 
-# Convert Spark DataFrame to Pandas
-daily_pandas_df = daily_metrics_df.toPandas()
+daily_metrics_df.write \
+    .mode("overwrite") \
+    .parquet(gold_output_path)
 
-# Convert Pandas DataFrame to PyArrow Table
-daily_arrow_table = pa.Table.from_pandas(
-    daily_pandas_df,
-    preserve_index=False
-)
-
-# Write Parquet file
-pq.write_table(
-    daily_arrow_table,
-    os.path.join(gold_output_path, "data.parquet")
-)
-
-print("\nDaily Campaign Performance successfully written to Gold layer!")
+print("\nDaily Campaign Performance successfully written to Gold!")
 print("Output path:", gold_output_path)
+print("Total records:", total_records)
 
 spark.stop()

@@ -1,7 +1,5 @@
-import pyarrow.dataset as ds
+
 import os
-import pyarrow as pa
-import pyarrow.parquet as pq
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import (
     col,
@@ -21,13 +19,7 @@ spark = (
 
 
 def read_silver_parquet(folder_path):
-    dataset = ds.dataset(
-        folder_path,
-        format="parquet",
-        partitioning="hive"
-    )
-    pandas_df = dataset.to_table().to_pandas()
-    return spark.createDataFrame(pandas_df)
+    return spark.read.parquet(folder_path)
 
 advertisers_df = read_silver_parquet("data/silver/advertisers")
 campaigns_df = read_silver_parquet("data/silver/campaigns")
@@ -146,22 +138,52 @@ gold_output_path = "data/gold/advertiser_performance"
 
 os.makedirs(gold_output_path, exist_ok=True)
 
-# Convert Spark DataFrame to Pandas
-advertiser_pandas_df = advertiser_metrics_df.toPandas()
+# Write Advertiser Performance to Gold Layer
 
-# Convert Pandas DataFrame to PyArrow Table
-advertiser_arrow_table = pa.Table.from_pandas(
-    advertiser_pandas_df,
-    preserve_index=False
-)
+gold_output_path = "data/gold/advertiser_performance"
 
-# Write Parquet file
-pq.write_table(
-    advertiser_arrow_table,
-    os.path.join(gold_output_path, "data.parquet")
-)
+advertiser_metrics_df.write \
+    .mode("overwrite") \
+    .parquet(gold_output_path)
 
 print("\nAdvertiser Performance successfully written to Gold layer!")
 print("Output path:", gold_output_path)
+
+# Revenue Validation
+
+print("\n========== REVENUE VALIDATION ==========")
+
+# Original conversions revenue
+source_revenue = conversions_df.agg(
+    spark_sum("revenue").alias("total")
+).first()["total"]
+
+# Revenue after all joins
+joined_revenue = advertiser_events_df.agg(
+    spark_sum("revenue").alias("total")
+).first()["total"]
+
+# Conversion record counts
+source_conversion_count = conversions_df.count()
+
+joined_conversion_count = (
+    advertiser_events_df
+    .filter(col("conversion_id").isNotNull())
+    .select("conversion_id")
+    .distinct()
+    .count()
+)
+
+print("Source Conversion Records:", source_conversion_count)
+print("Joined Distinct Conversions:", joined_conversion_count)
+
+print("Source Revenue:", source_revenue)
+print("Joined Revenue:", joined_revenue)
+
+if source_revenue == joined_revenue:
+    print("Revenue Validation: PASSED")
+else:
+    print("Revenue Validation: FAILED - Revenue mismatch!")
+
 
 spark.stop()

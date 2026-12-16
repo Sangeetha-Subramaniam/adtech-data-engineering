@@ -1,87 +1,82 @@
 # End-to-End AdTech Data Engineering Pipeline
 
-## Project Overview
+## 1. Project Overview
 
-This project implements an end-to-end data engineering pipeline for processing digital advertising event data and generating campaign and advertiser performance analytics.
+This project implements an end-to-end Data Engineering pipeline for processing digital advertising data and generating campaign and advertiser performance analytics.
 
-The pipeline processes impression, click, and conversion events along with advertiser and campaign master data. It applies data quality validation, stores data in a Bronze-Silver-Gold data lake architecture, performs transformations using PySpark, and loads analytical results into a PostgreSQL data warehouse.
+The pipeline processes advertiser and campaign master data along with impression, click, and conversion events. It uses Python, AWS S3, PySpark, Apache Parquet, PostgreSQL, and Apache Airflow to build a structured and reliable analytical data platform.
 
-The goal is to transform raw advertising events into reliable, structured datasets that support business reporting and performance analysis.
+The project follows the **Bronze-Silver-Gold (Medallion) architecture** and includes data quality validation, distributed data processing, warehouse loading, and data reconciliation.
 
-## Architecture
+## 2. Project Architecture
 
 ```text
-        Raw AdTech Data
-               |
-               v
-       Data Generation
-               |
-               v
-      Data Quality Checks
-               |
-               v
-        Bronze Layer
-        (Raw CSV Data)
-               |
-               v
-        Silver Layer
-   (Validated Parquet Data)
-               |
-               v
-      PySpark Processing
-      /       |        \
-     v        v         v
-Campaign    Daily    Advertiser
-Performance Performance Performance
-      \       |        /
-               |
-               v
-           Gold Layer
-               |
-               v
-       PostgreSQL Warehouse
-               |
-               v
-       Analytical SQL Queries
+             AdTech Source Data
+                     |
+                     v
+              Data Generation
+                  (Python)
+                     |
+                     v
+             Data Quality Checks
+                     |
+                     v
+              AWS S3 - Bronze
+                (Raw CSV)
+                     |
+                     v
+             AWS S3 - Silver
+            (Validated Parquet)
+                     |
+                     v
+             PySpark Processing
+                     |
+                     v
+              Gold Layer
+       (Campaign Performance Metrics)
+                     |
+                     v
+           PostgreSQL Warehouse
+               (Star Schema)
+                     |
+                     v
+               Power BI
+              Dashboard
+
+       Apache Airflow
+       Orchestrates Pipeline Tasks
 ```
 
-## Technology Stack
+## 3. Technology Stack
 
 | Technology | Purpose |
 |---|---|
 | Python | Data generation and pipeline development |
 | Pandas | Data manipulation and validation |
-| PySpark | Data processing and transformations |
+| PySpark | Large-scale data processing and transformations |
+| AWS S3 | Cloud data lake storage |
 | Apache Parquet | Columnar data storage |
-| PyArrow | Parquet file operations |
+| PyArrow | Parquet data operations |
 | PostgreSQL | Analytical data warehouse |
 | SQLAlchemy | Database connectivity and ETL |
 | psycopg2 | PostgreSQL driver |
+| Apache Airflow | Workflow orchestration |
+| Power BI | Business intelligence and visualization |
 | Git | Version control |
 
-## Data Sources
+## 4. Data Sources
 
-The project works with five datasets:
+The project processes five datasets.
 
-| Dataset | Description |
-|---|---|
-| Advertisers | Advertiser master information |
-| Campaigns | Campaign details and advertiser relationships |
-| Impressions | Ad impression events |
-| Clicks | User click events |
-| Conversions | Conversion events and revenue |
+| Dataset | Description | Records |
+|---|---|---:|
+| Advertisers | Advertiser master information | 5 |
+| Campaigns | Campaign details and advertiser relationships | 20 |
+| Impressions | Ad impression events | 100,000 |
+| Clicks | User click events | 20,000 |
+| Conversions | Conversion events and revenue | 5,000 |
 
-Initial dataset volume:
-
-| Dataset | Records |
-|---|---:|
-| Advertisers | 5 |
-| Campaigns | 20 |
-| Impressions | 100,000 |
-| Clicks | 20,000 |
-| Conversions | 5,000 |
-
-## Data Lake Architecture
+## 5. Data Lake Architecture
 
 The data lake follows a Bronze-Silver-Gold architecture.
 
@@ -90,59 +85,67 @@ The data lake follows a Bronze-Silver-Gold architecture.
 - Stores raw source datasets in CSV format.
 - Maintains separate datasets for advertisers, campaigns, impressions, clicks, and conversions.
 - Acts as the initial data storage layer.
+- Raw datasets are uploaded to AWS S3.
 
 ### Silver Layer
 
-- Stores validated and processed datasets in Parquet format.
-- Applies data quality checks.
-- Separates invalid records into quarantine.
-- Uses date-based partitioning for event datasets.
-
-Partitioning example:
-
-```text
-silver/
-└── impressions/
-    ├── event_date=2026-11-25/
-    ├── event_date=2026-11-26/
-    └── ...
-```
+- Reads Bronze CSV datasets from AWS S3.
+- Uses PySpark to process and transform source data.
+- Applies explicit data types and timestamp parsing.
+- Converts datasets into Parquet format.
+- Validates record counts and detects invalid data conversions.
+- Stores processed datasets in AWS S3.
 
 ### Gold Layer
 
-Contains business-level analytical datasets:
+The Gold layer contains business-level analytical datasets generated using PySpark.
 
-| Dataset | Description |
-|---|---|
-| campaign_performance | Overall campaign performance |
-| daily_campaign_performance | Daily campaign metrics |
-| advertiser_performance | Advertiser-level performance |
+The daily campaign performance transformation:
 
-## Data Quality
+- Reads impressions, clicks, and conversions from Silver.
+- Joins event datasets using campaign relationships.
+- Derives event dates from timestamps.
+- Aggregates campaign metrics by date.
+- Calculates CTR and conversion rate.
+- Writes the resulting analytical dataset in Parquet format.
 
-Data quality checks are applied to validate the incoming datasets.
+**Gold dataset:**
+
+| Metric | Value |
+|---|---:|
+| Daily campaign records | 220 |
+| Total impressions | 100,000 |
+| Total clicks | 20,000 |
+| Total conversions | 5,000 |
+| Total revenue | 25,135,094.42 |
+
+## 6. Data Quality Validation
+
+Data quality checks are implemented using Python and Pandas.
 
 Checks include:
 
-- Required field validation
-- Duplicate record validation
-- Foreign key validation
-- Timestamp validation
-- Event relationship validation
-- Invalid record separation using quarantine
+- Required field validation.
+- Duplicate record validation.
+- Foreign key validation.
+- Timestamp validation.
+- Event relationship validation.
+- Invalid record separation using quarantine directories.
 
-## PySpark Transformations
+The Silver transformation also validates data type conversions and source-to-output record counts.
+
+## 7. PySpark Transformations
 
 PySpark is used to process Silver datasets and generate analytical outputs.
 
 Key transformations include:
 
-- Reading Silver datasets.
+- Reading Parquet datasets from AWS S3.
 - Joining impressions, clicks, and conversions.
-- Performing campaign-level aggregations.
-- Generating daily campaign performance.
-- Calculating advertiser-level performance.
-- Writing analytical outputs in Parquet format.
+- Deriving event dates from timestamps.
+- Performing daily campaign aggregations.
+- Calculating business performance metrics.
+- Writing Gold analytical datasets in Parquet format.
 
 ### Business Metrics
 
@@ -155,47 +158,23 @@ Key transformations include:
 | CTR | Click-through rate |
 | Conversion Rate | Conversion rate based on impressions |
 
-**CTR Formula:**
+**CTR Formula**
 
 ```text
 CTR = (Total Clicks / Total Impressions) * 100
 ```
 
-**Conversion Rate Formula:**
+**Conversion Rate Formula**
 
 ```text
 Conversion Rate = (Total Conversions / Total Impressions) * 100
 ```
 
-## PostgreSQL Data Warehouse
+## 8. PostgreSQL Data Warehouse
 
-The Gold datasets are loaded into a PostgreSQL analytical warehouse using Python and SQLAlchemy.
+The Gold analytical datasets are loaded into PostgreSQL using Python and SQLAlchemy.
 
 The warehouse follows a star schema design.
-
-### Data Reconciliation
-
-A reconciliation process validates the consistency between Gold-layer analytical datasets and PostgreSQL warehouse records.
-
-The process:
-
-1. Reads daily campaign performance data from Gold Parquet storage.
-2. Retrieves corresponding records from the warehouse using dimension table joins.
-3. Compares records using campaign ID and impression date.
-4. Validates impressions, clicks, conversions, revenue, CTR, and conversion rate.
-5. Identifies missing records and metric-level differences.
-
-**Validation Results:**
-
-| Validation | Result |
-|---|---:|
-| Gold Records | 220 |
-| Warehouse Records | 220 |
-| Matched Records | 220 |
-| Missing Records | 0 |
-| Metric Mismatches | 0 |
-
-All 220 records matched successfully across the six validated metrics.
 
 ### Dimension Tables
 
@@ -209,146 +188,167 @@ All 220 records matched successfully across the six validated metrics.
 
 **Fact table grain:** One record per campaign per date.
 
-The fact table uses surrogate keys to reference the campaign and date dimensions.
+The fact table uses surrogate keys to reference campaign and date dimensions.
 
-### Database Connectivity Verification
+### Warehouse Loading
 
-A standalone script validates PostgreSQL database connectivity using SQLAlchemy.
+The ETL process:
 
-- Reads database credentials from the `DB_PASSWORD` environment variable.
-- Establishes a connection to the `adtech_warehouse` database.
-- Executes `SELECT version()` to verify the connection.
-- Prints the PostgreSQL server version after a successful connection.
+1. Extracts Silver and Gold Parquet datasets.
+2. Loads advertiser dimension records.
+3. Loads campaign dimension records.
+4. Loads date dimension records.
+5. Maps business keys to warehouse surrogate keys.
+6. Synchronizes daily campaign metrics in the fact table.
 
-**Execution:**
+The fact loading process updates existing campaign-date records, inserts new records, and removes obsolete records that are absent from the current Gold snapshot.
 
-```powershell
-python -m src.warehouse.test_db_connection
-```
+## 9. Data Reconciliation
 
-## ETL Pipeline
+A reconciliation process validates consistency between Gold analytical data and PostgreSQL warehouse records.
 
-The warehouse ETL process includes:
+The process:
 
-1. Extract Gold Parquet datasets.
-2. Load advertiser dimension records.
-3. Load campaign dimension records.
-4. Load date dimension records.
-5. Map business keys to warehouse surrogate keys.
-6. Load daily campaign metrics into the fact table.
-7. Reconcile Gold data against warehouse records.
+1. Reads daily campaign performance from Gold Parquet.
+2. Retrieves corresponding records from PostgreSQL.
+3. Compares records using campaign ID and impression date.
+4. Validates impressions, clicks, conversions, revenue, CTR, and conversion rate.
+5. Identifies missing records and metric-level differences.
 
-### Warehouse ETL Execution
+### Verified Reconciliation Results
 
-Run the warehouse extraction and loading scripts from the project root:
+| Validation | Result |
+|---|---:|
+| Gold Records | 220 |
+| Warehouse Records | 220 |
+| Matched Records | 220 |
+| Gold-only Records | 0 |
+| Warehouse-only Records | 0 |
+| Metric Mismatches | 0 |
 
-**1. Extract source datasets**
+All 220 records matched successfully across the six validated metrics.
 
-```powershell
-python -m src.warehouse.extract_data
-```
+The reconciliation script also implements failure handling. If records or metric values do not match, it raises an exception so the Airflow task can fail.
 
-**2. Load dimension and fact tables**
+## 10. Apache Airflow Orchestration
 
-```powershell
-python -m src.warehouse.transform_data
-```
+Apache Airflow is used to orchestrate the AdTech data pipeline.
 
-**3. Reconcile Gold and Warehouse data**
+The DAG name is:
 
-```powershell
-python -m src.warehouse.reconcile_data
-```
+`adtech_data_pipeline`
 
-**Note:** Set the `DB_PASSWORD` environment variable before executing the warehouse scripts.
+### DAG Execution Flow
 
+1. Start Pipeline.
+2. Source Data Quality Validation.
+3. Bronze to Silver Transformation.
+4. Silver to Gold Transformation.
+5. PostgreSQL Connection Test.
+6. Warehouse Loading.
+7. Gold vs Warehouse Reconciliation.
+8. End Pipeline.
 
-## Project Structure
+The tasks are connected using Airflow task dependencies to maintain the execution order.
+
+The DAG currently uses manual execution with `schedule=None` while integration is being validated.
+
+**Integration status:** Individual warehouse loading and reconciliation tasks have been tested successfully. Full DAG execution verification remains pending.
+
+## 11. Power BI Dashboard
+
+Power BI is used for business reporting and visualization of AdTech campaign performance.
+
+Planned dashboard metrics include:
+
+- Total impressions.
+- Total clicks.
+- Total conversions.
+- Total revenue.
+- Click-through rate.
+- Conversion rate.
+- Daily campaign performance.
+- Advertiser performance.
+
+The existing Power BI dashboard requires final refresh and validation against the latest warehouse data.
+
+## 12. Project Structure
 
 ```text
-adtech_data_engineering/
-│
+adtech-data-engineering/
+|
+├── dags/
+│   └── adtech_pipeline.py
+|
 ├── data/
 │   ├── raw/
 │   ├── bronze/
-│   │   ├── advertisers/
-│   │   ├── campaigns/
-│   │   ├── impressions/
-│   │   ├── clicks/
-│   │   └── conversions/
-│   │
 │   ├── silver/
-│   │   ├── advertisers/
-│   │   ├── campaigns/
-│   │   ├── impressions/
-│   │   ├── clicks/
-│   │   └── conversions/
-│   │
 │   ├── gold/
-│   │   ├── campaign_performance/
-│   │   ├── daily_campaign_performance/
-│   │   ├── advertiser_performance/
-│   │
-│   ├── quarantine/
 │   ├── processed/
-│   └── data_quality/
-│
+│   └── quarantine/
+|
+├── jars/
+|
 ├── src/
+│   ├── aws/
+│   │   ├── convert_s3_csv_to_parquet.py
+│   │   ├── download_s3_file.py
+│   │   ├── list_s3_files.py
+│   │   ├── read_s3_parquet.py
+│   │   ├── read_s3_with_spark.py
+│   │   └── upload_s3_file.py
+│   |
 │   ├── data_generator/
 │   │   ├── generate_event_data.py
 │   │   └── generate_master_data.py
-│   │
+│   |
 │   ├── data_quality/
+│   │   ├── validate_event_data.py
 │   │   └── validate_silver_data.py
-│   │
+│   |
 │   ├── transformations/
-│   │   ├── read_bronze_data.py
-│   │   ├── write_silver_parquet.py
-│   │   ├── read_silver_data.py
-│   │   ├── join_event_data.py
-│   │   ├── campaign_performance.py
 │   │   ├── daily_campaign_performance.py
 │   │   ├── advertiser_performance.py
-│   │   └── verification scripts
-│   │
-│   ├── warehouse/
-│   │   ├── extract_data.py
-│   │   ├── transform_data.py
-│   │   ├── reconcile_data.py
-│   │   └── test_db_connection.py
-│   │
-│   └── __init__.py
-│
-├── tests/
-├── logs/
+│   │   ├── campaign_performance.py
+│   │   └── supporting transformation scripts
+│   |
+│   └── warehouse/
+│       ├── extract_data.py
+│       ├── transform_data.py
+│       ├── reconcile_data.py
+│       └── test_db_connection.py
+|
 ├── requirements.txt
-├── .gitignore
+├── pom.xml
 └── README.md
 ```
 
-## Local Setup
+## 13. Local Setup
 
 ### Prerequisites
 
-- Python 3.13
-- Java JDK 17
-- PostgreSQL
-- Git
+- Python environment compatible with the installed project dependencies.
+- Java JDK 17.
+- PostgreSQL.
+- AWS credentials with appropriate S3 access.
+- Apache Airflow.
+- Git.
 
 ### 1. Clone the Repository
 
 ```bash
 git clone <your-github-repository-url>
-cd adtech_data_engineering
+cd adtech-data-engineering
 ```
 
-### 2. Create a Virtual Environment
+### 2. Create a Python Virtual Environment
 
 ```bash
 python -m venv venv
 ```
 
-Activate it in Windows PowerShell:
+Activate the environment in Windows:
 
 ```powershell
 .\venv\Scripts\Activate.ps1
@@ -360,50 +360,128 @@ Activate it in Windows PowerShell:
 python -m pip install -r requirements.txt
 ```
 
-### 4. Configure PostgreSQL
+### 4. Configure AWS
 
-Create a database named:
+Configure AWS credentials using an appropriate AWS CLI profile or IAM credentials.
+
+Ensure the configured identity has the required permissions to read and write to the project's S3 bucket.
+
+### 5. Configure PostgreSQL
+
+Create the database:
 
 ```sql
 CREATE DATABASE adtech_warehouse;
 ```
 
-Configure the database connection using environment variables. Set `DB_PASSWORD` locally and do not commit credentials to Git.
+Configure the Airflow PostgreSQL connection using the connection ID:
 
-### 5. Run the Pipeline
+```text
+adtech_postgres
+```
 
-Run the Python scripts in the appropriate pipeline order:
+For standalone warehouse scripts, configure the required database environment variables:
 
-1. Generate master and event data.
-2. Run data quality validation.
-3. Process Bronze datasets into Silver.
-4. Generate Gold analytical datasets.
-5. Execute warehouse ETL.
-6. Run data reconciliation.
+```text
+DB_USER
+DB_PASSWORD
+DB_HOST
+DB_PORT
+DB_NAME
+```
 
-Refer to the scripts under `src/` for the individual pipeline stages.
+Do not commit credentials or secret keys to Git.
 
-## Key Learnings
+### 6. Run Individual Pipeline Components
 
-- Building an end-to-end data engineering pipeline.
-- Working with Bronze, Silver, and Gold data lake layers.
+Run the scripts from the project root in the appropriate execution environment.
+
+Data quality validation:
+
+```bash
+python -m src.data_quality.validate_event_data
+```
+
+Bronze to Silver transformation:
+
+```bash
+python src/aws/convert_s3_csv_to_parquet.py
+```
+
+Silver to Gold transformation:
+
+```bash
+python src/transformations/daily_campaign_performance.py
+```
+
+Warehouse loading:
+
+```bash
+python -m src.warehouse.transform_data
+```
+
+Gold-to-Warehouse reconciliation:
+
+```bash
+python -m src.warehouse.reconcile_data
+```
+
+### 7. Airflow
+
+Place the DAG in the configured Airflow DAG directory and configure the PostgreSQL connection.
+
+The DAG can be triggered manually using the Airflow interface or CLI.
+
+```bash
+airflow dags list
+```
+
+```bash
+airflow dags trigger adtech_data_pipeline
+```
+
+Ensure the required Python environments, AWS credentials, database connection, and project paths are configured before execution.
+
+## 14. Key Learnings
+
+- Building an end-to-end AdTech data engineering pipeline.
+- Working with Bronze, Silver, and Gold data lake architecture.
+- Integrating AWS S3 with PySpark.
 - Processing structured event data using PySpark.
-- Understanding Parquet storage and date-based partitioning.
+- Working with Apache Parquet and date-based partitioning.
+- Implementing data quality and validation checks.
 - Designing a PostgreSQL star schema.
 - Implementing ETL processes using Python and SQLAlchemy.
-- Writing analytical SQL queries.
-- Validating data quality and reconciling warehouse data.
+- Synchronizing warehouse fact tables.
+- Orchestrating pipeline tasks using Apache Airflow.
+- Implementing Gold-to-Warehouse data reconciliation.
 
-## Project Status
+## 15. Project Status
 
-**Completed:**
-- Data generation and data quality validation.
+### Implemented
+
+- Data generation and source data quality validation.
+- AWS S3 integration.
 - Bronze, Silver, and Gold data lake processing.
 - PySpark transformations and aggregations.
 - PostgreSQL warehouse design and ETL.
-- Gold-to-warehouse reconciliation.
+- Fact-table synchronization.
+- Apache Airflow DAG implementation.
+- Warehouse reconciliation and failure handling.
 
-**Planned:**
-- AWS S3, Glue, and Athena integration.
-- Workflow orchestration.
-- Final analytics and project presentation.
+### Remaining Final Validation
+
+- Full Airflow DAG end-to-end execution.
+- Power BI dashboard refresh and verification.
+- Dedicated automated test suite.
+- Final project documentation and repository cleanup.
+
+---
+
+**Project:** End-to-End AdTech Data Engineering Pipeline
+**Architecture:** Bronze-Silver-Gold Medallion Architecture
+**Primary Processing:** Python and PySpark
+**Data Lake:** AWS S3
+**Warehouse:** PostgreSQL
+**Orchestration:** Apache Airflow
+**Visualization:** Power BI

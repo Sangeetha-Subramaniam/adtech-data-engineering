@@ -15,3 +15,18 @@ venv/
 .DS_Store
 Thumbs.db
 data/
+# Java dependencies (download using Maven)
+jars/
+
+# Airflow virtual environment
+airflow_env/
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Spark generated files
+spark-warehouse/
+metastore_db/
+derby.log
