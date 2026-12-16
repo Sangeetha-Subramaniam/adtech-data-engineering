@@ -265,7 +265,7 @@ Apache Airflow is used to orchestrate the AdTech data pipeline.
 
 The tasks are connected using Airflow task dependencies to maintain the execution order.
 
-The DAG currently uses manual execution with `schedule=None`.
+The DAG is configured with a daily schedule and has been tested successfully for scheduled execution.
 
 ### Full DAG Execution Verification
 
@@ -556,15 +556,9 @@ Refresh the report to load the latest warehouse data.
 - Power BI dashboard creation and KPI validation.
 - GitHub repository setup and project documentation.
 
-### Remaining Improvements
-
-- Verify cross-machine PostgreSQL connectivity between Airflow and Power BI laptops.
-- Complete final repository documentation review.
-- Optionally configure automated scheduling for the Airflow DAG.
-
 ---
 
-**Project:** End-to-End AdTech Data Engineering Pipeline
+**Project:** AdTech Data Engineering Project
 
 **Architecture:** Bronze-Silver-Gold Medallion Architecture
 
