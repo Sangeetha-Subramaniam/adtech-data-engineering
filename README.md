@@ -325,7 +325,6 @@ The dashboard connects to PostgreSQL views and presents advertiser and campaign 
 
 The dashboard was refreshed, and the displayed KPI totals and PostgreSQL fact-table aggregates were verified.
 
-**Note:** Airflow and Power BI were operated on separate laptops. Cross-machine database synchronization is not yet fully verified. The dashboard's PostgreSQL data and Airflow warehouse results were validated separately.
 
 ## 12. Project Structure
 
