@@ -4,47 +4,52 @@
 
 This project implements an end-to-end Data Engineering pipeline for processing digital advertising data and generating campaign and advertiser performance analytics.
 
-The pipeline processes advertiser and campaign master data along with impression, click, and conversion events. It uses Python, AWS S3, PySpark, Apache Parquet, PostgreSQL, and Apache Airflow to build a structured and reliable analytical data platform.
+The pipeline processes advertiser and campaign master data along with impression, click, and conversion events.
 
-The project follows the **Bronze-Silver-Gold (Medallion) architecture** and includes data quality validation, distributed data processing, warehouse loading, and data reconciliation.
+It uses Python, AWS S3, PySpark, Apache Parquet, PostgreSQL, Apache Airflow, and Power BI to build a structured analytical data platform.
+
+The project follows the **Bronze-Silver-Gold (Medallion) architecture** and includes data quality validation, distributed data processing, warehouse loading, orchestration, and data reconciliation.
 
 ## 2. Project Architecture
 
 ```text
-             AdTech Source Data
-                     |
-                     v
-              Data Generation
-                  (Python)
-                     |
-                     v
-             Data Quality Checks
-                     |
-                     v
-              AWS S3 - Bronze
-                (Raw CSV)
-                     |
-                     v
-             AWS S3 - Silver
-            (Validated Parquet)
-                     |
-                     v
-             PySpark Processing
-                     |
-                     v
-              Gold Layer
-       (Campaign Performance Metrics)
-                     |
-                     v
-           PostgreSQL Warehouse
-               (Star Schema)
-                     |
-                     v
-               Power BI
-              Dashboard
+                 AdTech Source Data
+                         |
+                         v
+                  Data Generation
+                      (Python)
+                         |
+                         v
+                 Data Quality Checks
+                         |
+                         v
+                  AWS S3 - Bronze
+                    (Raw CSV)
+                         |
+                         v
+                  AWS S3 - Silver
+               (Validated Parquet)
+                         |
+                         v
+                 PySpark Processing
+                         |
+                         v
+                   Gold Layer
+           (Campaign Performance Metrics)
+                         |
+                         v
+               PostgreSQL Warehouse
+                   (Star Schema)
+                         |
+                         v
+                  PostgreSQL Views
+                         |
+                         v
+                    Power BI
+                    Dashboard
 
-       Apache Airflow
-       Orchestrates Pipeline Tasks
+                  Apache Airflow
+             Orchestrates Pipeline Tasks
 ```
 
 ## 3. Technology Stack
@@ -61,6 +66,7 @@ The project follows the **Bronze-Silver-Gold (Medallion) architecture** and incl
 | SQLAlchemy | Database connectivity and ETL |
 | psycopg2 | PostgreSQL driver |
 | Apache Airflow | Workflow orchestration |
+| Maven | Java dependency management for Spark S3 integration |
 | Power BI | Business intelligence and visualization |
 | Git | Version control |
 
@@ -109,7 +115,7 @@ The daily campaign performance transformation:
 - Calculates CTR and conversion rate.
 - Writes the resulting analytical dataset in Parquet format.
 
-**Gold dataset:**
+### Verified Gold Dataset
 
 | Metric | Value |
 |---|---:|
@@ -134,6 +140,16 @@ Checks include:
 
 The Silver transformation also validates data type conversions and source-to-output record counts.
 
+### Silver Data Validation Results
+
+| Dataset | Records | Invalid Records |
+|---|---:|---:|
+| Advertisers | 5 | 0 |
+| Campaigns | 20 | 0 |
+| Clicks | 20,000 | 0 |
+| Conversions | 5,000 | 0 |
+| Impressions | 100,000 | 0 |
+
 ## 7. PySpark Transformations
 
 PySpark is used to process Silver datasets and generate analytical outputs.
@@ -156,18 +172,18 @@ Key transformations include:
 | Total Conversions | Total attributed conversions |
 | Total Revenue | Revenue generated through conversions |
 | CTR | Click-through rate |
-| Conversion Rate | Conversion rate based on impressions |
+| Conversion Rate | Conversion rate based on clicks or impressions, according to the selected business definition |
 
-**CTR Formula**
+### CTR Formula
 
 ```text
 CTR = (Total Clicks / Total Impressions) * 100
 ```
 
-**Conversion Rate Formula**
+### Conversion Rate Formula
 
 ```text
-Conversion Rate = (Total Conversions / Total Impressions) * 100
+Conversion Rate = (Total Conversions / Total Clicks) * 100
 ```
 
 ## 8. PostgreSQL Data Warehouse
@@ -186,7 +202,7 @@ The warehouse follows a star schema design.
 
 - `fact_campaign_daily` – Daily campaign performance metrics.
 
-**Fact table grain:** One record per campaign per date.
+Fact table grain: One record per campaign per date.
 
 The fact table uses surrogate keys to reference campaign and date dimensions.
 
@@ -234,9 +250,7 @@ The reconciliation script also implements failure handling. If records or metric
 
 Apache Airflow is used to orchestrate the AdTech data pipeline.
 
-The DAG name is:
-
-`adtech_data_pipeline`
+**DAG Name:** `adtech_data_pipeline`
 
 ### DAG Execution Flow
 
@@ -251,45 +265,76 @@ The DAG name is:
 
 The tasks are connected using Airflow task dependencies to maintain the execution order.
 
-The DAG currently uses manual execution with `schedule=None` while integration is being validated.
+The DAG currently uses manual execution with `schedule=None`.
 
-**Integration status:** Individual warehouse loading and reconciliation tasks have been tested successfully. Full DAG execution verification remains pending.
+### Full DAG Execution Verification
+
+The complete DAG was successfully triggered and executed on December 16, 2026.
+
+| Task | Status |
+|---|---|
+| Start Pipeline | Success |
+| Validate Data | Success |
+| Silver Transformation | Success |
+| Gold Transformation | Success |
+| PostgreSQL Connection Test | Success |
+| Warehouse Loading | Success |
+| Warehouse Reconciliation | Success |
+| End Pipeline | Success |
+
+**Overall DAG Run: SUCCESS**
+
+Execution duration: Approximately 20 minutes.
 
 ## 11. Power BI Dashboard
 
 Power BI is used for business reporting and visualization of AdTech campaign performance.
 
-Planned dashboard metrics include:
+The dashboard connects to PostgreSQL views and presents advertiser and campaign performance metrics.
 
-- Total impressions.
-- Total clicks.
-- Total conversions.
-- Total revenue.
-- Click-through rate.
-- Conversion rate.
-- Daily campaign performance.
-- Advertiser performance.
+### Dashboard Preview
 
-The existing Power BI dashboard requires final refresh and validation against the latest warehouse data.
+![AdTech Power BI Dashboard](powerbi/Dashboard_preview.png)
+
+### Dashboard File
+
+[Download AdTech Performance Dashboard (.pbix)](powerbi/AdTech_Performance_Dashboard.pbix)
+
+### Dashboard Features
+
+- Total Impressions.
+- Total Clicks.
+- Total Conversions.
+- Total Revenue.
+- Average CTR.
+- Campaign-wise Impressions vs Clicks.
+- Revenue by Advertiser.
+- Daily Impressions vs Clicks Trend.
+- Advertiser Details Table.
+- Advertiser and Date Filters.
+
+### Verified Dashboard Metrics
+
+| Metric | Verified Value |
+|---|---:|
+| Total Impressions | 100,000 |
+| Total Clicks | 20,000 |
+| Total Conversions | 5,000 |
+| Total Revenue | 25,135,094.42 |
+| Average CTR | Approximately 20% |
+
+The dashboard was refreshed, and the displayed KPI totals and PostgreSQL fact-table aggregates were verified.
+
+**Note:** Airflow and Power BI were operated on separate laptops. Cross-machine database synchronization is not yet fully verified. The dashboard's PostgreSQL data and Airflow warehouse results were validated separately.
 
 ## 12. Project Structure
 
 ```text
 adtech-data-engineering/
-|
+│
 ├── dags/
 │   └── adtech_pipeline.py
-|
-├── data/
-│   ├── raw/
-│   ├── bronze/
-│   ├── silver/
-│   ├── gold/
-│   ├── processed/
-│   └── quarantine/
-|
-├── jars/
-|
+│
 ├── src/
 │   ├── aws/
 │   │   ├── convert_s3_csv_to_parquet.py
@@ -297,32 +342,40 @@ adtech-data-engineering/
 │   │   ├── list_s3_files.py
 │   │   ├── read_s3_parquet.py
 │   │   ├── read_s3_with_spark.py
-│   │   └── upload_s3_file.py
-│   |
+│   │   ├── upload_s3_file.py
+│   │
 │   ├── data_generator/
 │   │   ├── generate_event_data.py
 │   │   └── generate_master_data.py
-│   |
+│   │
 │   ├── data_quality/
 │   │   ├── validate_event_data.py
 │   │   └── validate_silver_data.py
-│   |
+│   │
 │   ├── transformations/
 │   │   ├── daily_campaign_performance.py
 │   │   ├── advertiser_performance.py
 │   │   ├── campaign_performance.py
 │   │   └── supporting transformation scripts
-│   |
+│   │
 │   └── warehouse/
 │       ├── extract_data.py
 │       ├── transform_data.py
 │       ├── reconcile_data.py
 │       └── test_db_connection.py
-|
+│
+├── powerbi/
+│   ├── AdTech_Performance_Dashboard.pbix
+│   ├── Dashboard_preview.png
+│   └── README.md
+│
 ├── requirements.txt
 ├── pom.xml
+├── .gitignore
 └── README.md
 ```
+
+**Note:** Generated data, local virtual environments, and downloaded Java dependency JARs are excluded from GitHub using `.gitignore`.
 
 ## 13. Local Setup
 
@@ -333,12 +386,15 @@ adtech-data-engineering/
 - PostgreSQL.
 - AWS credentials with appropriate S3 access.
 - Apache Airflow.
+- Maven.
 - Git.
+- Power BI Desktop (for dashboard viewing).
 
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-github-repository-url>
+git clone https://github.com/Sangeetha-Subramaniam/adtech-data-engineering.git
+
 cd adtech-data-engineering
 ```
 
@@ -366,7 +422,15 @@ Configure AWS credentials using an appropriate AWS CLI profile or IAM credential
 
 Ensure the configured identity has the required permissions to read and write to the project's S3 bucket.
 
-### 5. Configure PostgreSQL
+### 5. Configure Maven Dependencies
+
+The Spark S3 integration uses Maven-managed dependencies.
+
+The project includes `pom.xml` with the required Hadoop AWS dependency.
+
+Ensure Maven is installed and available in the system PATH.
+
+### 6. Configure PostgreSQL
 
 Create the database:
 
@@ -392,7 +456,7 @@ DB_NAME
 
 Do not commit credentials or secret keys to Git.
 
-### 6. Run Individual Pipeline Components
+### 7. Run Individual Pipeline Components
 
 Run the scripts from the project root in the appropriate execution environment.
 
@@ -426,21 +490,41 @@ Gold-to-Warehouse reconciliation:
 python -m src.warehouse.reconcile_data
 ```
 
-### 7. Airflow
+### 8. Airflow
 
-Place the DAG in the configured Airflow DAG directory and configure the PostgreSQL connection.
+Set the Airflow DAG directory:
 
-The DAG can be triggered manually using the Airflow interface or CLI.
+```bash
+export AIRFLOW__CORE__DAGS_FOLDER=/mnt/d/adtech-data-engineering/dags
+```
+
+Start Airflow:
+
+```bash
+airflow standalone
+```
+
+List available DAGs:
 
 ```bash
 airflow dags list
 ```
+
+Trigger the DAG:
 
 ```bash
 airflow dags trigger adtech_data_pipeline
 ```
 
 Ensure the required Python environments, AWS credentials, database connection, and project paths are configured before execution.
+
+### 9. Power BI Dashboard
+
+Open `powerbi/AdTech_Performance_Dashboard.pbix` using Power BI Desktop.
+
+Configure the PostgreSQL connection to the appropriate database and views.
+
+Refresh the report to load the latest warehouse data.
 
 ## 14. Key Learnings
 
@@ -455,10 +539,11 @@ Ensure the required Python environments, AWS credentials, database connection, a
 - Synchronizing warehouse fact tables.
 - Orchestrating pipeline tasks using Apache Airflow.
 - Implementing Gold-to-Warehouse data reconciliation.
+- Connecting PostgreSQL views to Power BI for analytics.
 
 ## 15. Project Status
 
-### Implemented
+### Implemented and Verified
 
 - Data generation and source data quality validation.
 - AWS S3 integration.
@@ -466,22 +551,29 @@ Ensure the required Python environments, AWS credentials, database connection, a
 - PySpark transformations and aggregations.
 - PostgreSQL warehouse design and ETL.
 - Fact-table synchronization.
-- Apache Airflow DAG implementation.
-- Warehouse reconciliation and failure handling.
+- Apache Airflow DAG implementation and successful full execution.
+- Warehouse reconciliation with 220 matched records.
+- Power BI dashboard creation and KPI validation.
+- GitHub repository setup and project documentation.
 
-### Remaining Final Validation
+### Remaining Improvements
 
-- Full Airflow DAG end-to-end execution.
-- Power BI dashboard refresh and verification.
-- Dedicated automated test suite.
-- Final project documentation and repository cleanup.
+- Verify cross-machine PostgreSQL connectivity between Airflow and Power BI laptops.
+- Complete final repository documentation review.
+- Optionally configure automated scheduling for the Airflow DAG.
 
 ---
 
 **Project:** End-to-End AdTech Data Engineering Pipeline
+
 **Architecture:** Bronze-Silver-Gold Medallion Architecture
+
 **Primary Processing:** Python and PySpark
+
 **Data Lake:** AWS S3
+
 **Warehouse:** PostgreSQL
+
 **Orchestration:** Apache Airflow
+
 **Visualization:** Power BI
